@@ -13,7 +13,7 @@
  */
 
 import { PrismaClient } from "@prisma/client";
-import bcrypt from "bcryptjs";
+import { hashPassword } from "@/lib/security/password";
 import { DEMO_PASSWORD, DEMO_SEED_USERS } from "@/lib/auth/demo-seed-users";
 import { DEMO_SUPPLIER_ENTITY, LEGACY_DEMO_SUPPLIER_NAME } from "@/lib/auth/demo-seed-data";
 import {
@@ -23,21 +23,20 @@ import {
 
 const prisma = new PrismaClient();
 
-const BCRYPT_ROUNDS = 10;
 const DEMO_SUPPLIER_EMAIL = "test@supplier.com";
 
 async function main() {
   console.log("\n📦 Create demo accounts (admin + client + supplier)\n");
   console.log("   Tip: for a full wipe + seed use  npm run script:reset-demo-db\n");
 
-  const hashedPassword = await bcrypt.hash(DEMO_PASSWORD, BCRYPT_ROUNDS);
+  const hashedPassword = await hashPassword(DEMO_PASSWORD);
   const now = new Date();
 
   for (const spec of DEMO_SEED_USERS) {
     const { id, created } = await upsertDemoUserProfile(
       prisma,
       spec,
-      hashedPassword,
+      hashPassword,
       now,
     );
 

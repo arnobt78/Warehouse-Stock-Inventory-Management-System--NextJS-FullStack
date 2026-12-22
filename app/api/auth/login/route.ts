@@ -5,7 +5,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import bcrypt from "bcryptjs";
+import { verifyPassword } from "@/lib/security/password";
 import { generateToken, sessionCookieOptions } from "@/utils/auth";
 import { loginSchema } from "@/lib/validations";
 import { createCorsHeaders, handleCorsPreflight } from "@/lib/api/cors";
@@ -56,16 +56,18 @@ export async function POST(request: NextRequest) {
         { status: 401, headers: responseHeaders },
       );
     }
-
     if (!user.password) {
-      return NextResponse.json(
-        { error: "User data corrupted: password missing" },
-        { status: 500, headers: responseHeaders },
-      );
-    }
+   return NextResponse.json(
+     { error: "Invalid email or password" },
+     { status: 401, headers: responseHeaders },
+   );
+ }
 
-    // Verify password
-    const isPasswordValid = await bcrypt.compare(password, user.password);
+  // Verify password using our security helper
+  const isPasswordValid = await verifyPassword(password, user.password);
+    
+
+    
 
     if (!isPasswordValid) {
       return NextResponse.json(

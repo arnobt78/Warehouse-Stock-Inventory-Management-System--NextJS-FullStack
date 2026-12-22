@@ -15,7 +15,7 @@ import { generateUniqueUsername } from "@/lib/auth/unique-username";
 import { scheduleInvalidateAuthCaches } from "@/lib/cache";
 import { prisma } from "@/prisma/client";
 import { Prisma } from "@prisma/client";
-import bcrypt from "bcryptjs";
+import { hashPassword } from "@/lib/security/password";
 import type { User } from "@prisma/client";
 
 type GoogleOAuthProfile = {
@@ -33,7 +33,7 @@ async function createGoogleOAuthUser(
   const randomPassword = Buffer.from(Math.random().toString(36)).toString(
     "base64",
   );
-  const hashedPassword = await bcrypt.hash(randomPassword, 10);
+ const hashedPassword = await hashPassword(randomPassword);
   const username = await generateUniqueUsername(
     email.split("@")[0] || name || "user",
   );

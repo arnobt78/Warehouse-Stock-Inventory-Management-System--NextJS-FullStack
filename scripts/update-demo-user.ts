@@ -22,7 +22,7 @@
  */
 
 import { PrismaClient } from "@prisma/client";
-import bcrypt from "bcryptjs";
+import { hashPassword } from "@/lib/security/password";
 
 const prisma = new PrismaClient();
 

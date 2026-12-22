@@ -5,7 +5,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import bcrypt from "bcryptjs";
+import { hashPassword, validatePasswordPolicy } from "@/lib/security/password";
 import { MongoClient } from "mongodb";
 import { registerSchema } from "@/lib/validations";
 import { logger } from "@/lib/logger";
@@ -73,6 +73,13 @@ export async function POST(request: NextRequest) {
     }
 
     const { name, email, password } = validationResult.data;
+    const policy = validatePasswordPolicy(password);
+    if (!policy.valid) {
+      return NextResponse.json(
+        { error: policy.error },
+        { status: 400 }
+      );
+    }
 
     // Check if user already exists
     const existingUser = await prisma.user.findUnique({ where: { email } });
@@ -84,7 +91,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Hash password
-    const hashedPassword = await bcrypt.hash(password, 10);
+    const hashedPassword = await hashPassword(password);
 
     mongoClient = new MongoClient(process.env.DATABASE_URL!);
     await mongoClient.connect();

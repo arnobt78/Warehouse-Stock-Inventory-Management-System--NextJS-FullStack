@@ -5,7 +5,7 @@
 
 import { prisma } from "@/prisma/client";
 import type { UpdateUserAdminInput, CreateUserAdminInput } from "@/types";
-import bcrypt from "bcryptjs";
+import { hashPassword, validatePasswordPolicy } from "@/lib/security/password";
 
 const USER_SELECT = {
   id: true,
@@ -51,8 +51,12 @@ export async function updateUserAdmin(id: string, data: UpdateUserAdminInput) {
  * Create a new user (admin action)
  */
 export async function createUserAdmin(data: CreateUserAdminInput) {
-  const hashedPassword = await bcrypt.hash(data.password, 10);
+  const policy = validatePasswordPolicy(data.password);
+  if (!policy.valid) {
+    throw new Error(policy.error);
+  }
 
+  const hashedPassword = await hashPassword(data.password);
   return prisma.user.create({
     data: {
       email: data.email,

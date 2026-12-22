@@ -28,9 +28,7 @@
       ]
     },
     "forceConsistentCasingInFileNames": true,
-    "baseUrl": ".",
-    // Additional strict checks for better type safety
-    "noFallthroughCasesInSwitch": true,
+    "noFallthroughCasesInSwitch": true,                  // Additional strict checks for better type safety
     "noUncheckedIndexedAccess": true
   },
   "include": [

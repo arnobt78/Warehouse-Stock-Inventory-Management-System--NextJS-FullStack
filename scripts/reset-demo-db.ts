@@ -17,15 +17,13 @@
  */
 
 import { PrismaClient } from "@prisma/client";
-import bcrypt from "bcryptjs";
+import { hashPassword } from "@/lib/security/password";
 import { DEMO_PASSWORD } from "@/lib/auth/demo-seed-users";
 import { deleteAllDbData } from "./lib/delete-all-db-data";
 import { seedDemoAccountsOnly } from "./lib/seed-demo-accounts";
 import { seedDemoCatalog } from "./lib/seed-demo-catalog";
 
 const prisma = new PrismaClient();
-
-const BCRYPT_ROUNDS = 10;
 
 async function clearRedisIfConfigured(skipRedis: boolean): Promise<void> {
   if (skipRedis) {
@@ -74,8 +72,9 @@ async function main() {
   await clearRedisIfConfigured(skipRedis);
 
   console.log("3️⃣  Creating demo accounts (users + Test Supplier entity)...\n");
-  const hashedPassword = await bcrypt.hash(DEMO_PASSWORD, BCRYPT_ROUNDS);
+  const hashedPassword = await hashPassword(DEMO_PASSWORD);
   const ids = await seedDemoAccountsOnly(prisma, hashedPassword);
+  
 
   if (withCatalog) {
     console.log("\n4️⃣  Seeding explore catalog (1–2 rows per entity)...\n");
