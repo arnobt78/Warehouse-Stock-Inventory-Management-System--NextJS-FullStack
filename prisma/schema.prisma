@@ -57,6 +57,11 @@ model Invoice {
   createdBy     String   @db.ObjectId // Same as userId, for clarity
   updatedBy     String?  @db.ObjectId // Last updated by user ID
   order         Order    @relation(fields: [orderId], references: [id], onDelete: Cascade) // Relation to Order (one-to-one)
+  integrityHash String?
+  signature     String?
+  signingKeyId  String?
+  signedBy      String?
+  signedAt      DateTime?
 
   @@index([userId, status, dueDate]) // Index for efficient querying by user, status, and due date
   // orderId already has @unique, so it's automatically indexed
@@ -92,6 +97,11 @@ model Order {
   updatedBy         String?     @db.ObjectId // Last updated by user ID
   items             OrderItem[] // Order items (one-to-many relationship)
   invoice           Invoice? // Invoice for this order (one-to-one relationship)
+  integrityHash String?
+  signature     String?
+  signingKeyId  String?
+  signedBy      String?
+  signedAt      DateTime?
 }
 
 model OrderItem {
@@ -109,6 +119,11 @@ model OrderItem {
   createdAt     DateTime @default(now()) @db.Date
   order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade) // Cascade delete when order is deleted
   product     Product  @relation(fields: [productId], references: [id]) // Reference to product
+  integrityHash String?
+  signature     String?
+  signingKeyId  String?
+  signedBy      String?
+  signedAt      DateTime?
 }
 
 model Permission {
@@ -144,6 +159,11 @@ model Product {
   deletedAt        DateTime?   @db.Date // Soft-delete: set when product has order history and is "deleted"
   deletedBy        String?     @db.ObjectId // User who soft-deleted the product
   orderItems       OrderItem[] // Orders containing this product (one-to-many relationship)
+  integrityHash String?
+  signature     String?
+  signingKeyId  String?
+  signedBy      String?
+  signedAt      DateTime?
 
   @@index([deletedAt])
 }
@@ -167,6 +187,11 @@ model StockAllocation {
   userId           String    @db.ObjectId // User who created this allocation
   createdAt        DateTime  @default(now()) @db.Date
   updatedAt        DateTime? @db.Date
+  integrityHash String?
+  signature     String?
+  signingKeyId  String?
+  signedBy      String?
+  signedAt      DateTime?
 
   @@unique([productId, warehouseId])
   @@index([productId])
@@ -185,6 +210,11 @@ model StockTransfer {
   userId            String    @db.ObjectId // User who initiated transfer
   createdAt         DateTime  @default(now()) @db.Date
   completedAt       DateTime? @db.Date
+  integrityHash String?
+  signature     String?
+  signingKeyId  String?
+  signedBy      String?
+  signedAt      DateTime?
 
   @@index([productId])
   @@index([fromWarehouseId])
