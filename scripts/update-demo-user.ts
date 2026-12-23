@@ -116,7 +116,7 @@ async function main() {
     process.exit(1);
   }
 
-  const hashedPassword = await bcrypt.hash(PASSWORD_PLAIN, 10);
+  hashPassword(PASSWORD_PLAIN);
 
   await prisma.user.update({
     where: { id: existing.id },
@@ -124,7 +124,7 @@ async function main() {
       email: target.email,
       name: target.name,
       role: target.role,
-      password: hashedPassword,
+      PASSWORD_PLAIN: hashPassword,
       updatedAt: new Date(),
     },
   });

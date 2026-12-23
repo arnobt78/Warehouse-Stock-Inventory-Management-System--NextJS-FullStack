@@ -36,7 +36,7 @@ async function main() {
     const { id, created } = await upsertDemoUserProfile(
       prisma,
       spec,
-      hashPassword,
+      hashedPassword,
       now,
     );
 

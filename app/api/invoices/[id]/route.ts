@@ -6,6 +6,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/utils/auth";
 import { logger } from "@/lib/logger";
+import { signRecord } from "@/lib/security/signing";
 import {
   getInvoiceById,
   getInvoiceByIdForProductOwner,
@@ -139,7 +140,18 @@ export async function PUT(
 
     // Update invoice
     const invoice = await updateInvoice(id, updateData, ownerUserId);
-
+    // Re-read FULL updated invoice and re-sign
+    const updatedInvoice = await prisma.invoice.findUniqueOrThrow({
+      where: { id },
+    });
+    const invSig = signRecord(
+      updatedInvoice as unknown as Record<string, unknown>,
+      userId,
+    );
+    await prisma.invoice.update({
+      where: { id },
+      data: invSig,
+    });
     // REQ-0152 — sync order unpaid|partial|paid from invoice money (incl. stock fulfill on full pay)
     if (invoice.orderId) {
       await syncOrderPaymentStatusFromInvoice(invoice.orderId, {
@@ -147,7 +159,19 @@ export async function PUT(
         total: invoice.total,
         invoiceStatus: invoice.status,
       });
+      const updatedOrder = await prisma.order.findUniqueOrThrow({
+        where: { id: invoice.orderId },
+      });
+      const orderSig = signRecord(
+        updatedOrder as unknown as Record<string, unknown>,
+        userId,
+      );
+      await prisma.order.update({
+        where: { id: invoice.orderId },
+        data: orderSig,
+      });
     }
+
 
     createAuditLog({
       userId,

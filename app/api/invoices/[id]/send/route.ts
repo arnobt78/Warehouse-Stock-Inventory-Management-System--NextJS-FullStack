@@ -15,6 +15,7 @@ import { createInvoiceSentNotification } from "@/lib/notifications/in-app";
 import { scheduleInvalidateInvoiceCaches } from "@/lib/cache";
 import { prisma } from "@/prisma/client";
 import type { InvoiceEmailData, BillingAddress } from "@/types";
+import { signRecord } from "@/lib/security/signing";
 
 /**
  * POST /api/invoices/:id/send
@@ -191,7 +192,17 @@ export async function POST(
 
     // Mark invoice as sent
     const updatedInvoice = await markInvoiceAsSent(invoiceId, ownerUserId);
-
+    const freshInvoice = await prisma.invoice.findUniqueOrThrow({
+      where: { id: invoiceId },
+    });
+    const sig = signRecord(
+      freshInvoice as unknown as Record<string, unknown>,
+      userId,
+    );
+    await prisma.invoice.update({
+      where: { id: invoiceId },
+      data: sig,
+    });
     // Notify order owner in-app (non-blocking)
     if (order.userId) {
       createInvoiceSentNotification(

@@ -7,6 +7,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/utils/auth";
 import { logger } from "@/lib/logger";
+import { signRecord } from "@/lib/security/signing";
 import {
   getStockAllocations,
   getStockAllocationsByProduct,
@@ -254,6 +255,18 @@ export async function POST(request: NextRequest) {
 
     const allocation = await upsertStockAllocation(data, session.id);
     await scheduleInvalidateStockAllocationCaches();
+    // Re-read full saved/updated allocation from DB and sign
+    const savedAllocation = await prisma.stockAllocation.findUniqueOrThrow({
+      where: { id: allocation.id },
+    });
+    const sig = signRecord(
+      savedAllocation as unknown as Record<string, unknown>,
+      session.id,
+    );
+    await prisma.stockAllocation.update({
+      where: { id: allocation.id },
+      data: sig,
+    });
     // REQ-0221 — full densify (not thin product:{id,name,sku}) for instant warehouse row paint
     const result = await densifyStockAllocationWriteResponse(allocation);
 

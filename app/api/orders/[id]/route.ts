@@ -6,6 +6,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/utils/auth";
 import { logger } from "@/lib/logger";
+import { signRecord } from "@/lib/security/signing";
 import {
   getOrderById,
   getOrderByIdForAdmin,
@@ -165,7 +166,16 @@ export async function PUT(
     // Update order — for admin, use the order's own userId so the
     // Prisma updateOrder filter matches.
     const order = await updateOrder(id, updatePayload, isAdmin ? existingOrder.userId : userId);
-
+    // Re-read FULL updated state from DB and re-sign
+    const updatedOrder = await prisma.order.findUniqueOrThrow({ where: { id } });
+    const sig = signRecord(
+      updatedOrder as unknown as Record<string, unknown>,
+      userId,
+    );
+    await prisma.order.update({
+      where: { id },
+      data: sig,
+    });
     const auditDetails: Record<string, unknown> = {};
     if (existingOrder.orderNumber) auditDetails.orderNumber = existingOrder.orderNumber;
     if (updateData.status && existingOrder.status !== updateData.status) {
@@ -449,6 +459,18 @@ export async function DELETE(
     // Cancel order — for admin, use the order's own userId so the
     // Prisma cancelOrder filter matches.
     const order = await cancelOrder(id, isAdmin ? existingOrder.userId : userId);
+    // Re-read FULL cancelled state from DB (status = "cancelled", cancelledAt set) and re-sign
+    const cancelledOrder = await prisma.order.findUniqueOrThrow({
+      where: { id },
+    });
+    const sig = signRecord(
+      cancelledOrder as unknown as Record<string, unknown>,
+      userId,
+    );
+    await prisma.order.update({
+      where: { id },
+      data: sig,
+    });
 
     createAuditLog({
       userId,
