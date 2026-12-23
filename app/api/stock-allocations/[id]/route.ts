@@ -5,6 +5,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/utils/auth";
 import { logger } from "@/lib/logger";
+import { signRecord } from "@/lib/security/signing";
 import {
   deleteStockAllocation,
   getStockAllocationById,
@@ -120,7 +121,18 @@ export async function PUT(request: NextRequest, context: RouteContext) {
 
     const updated = await updateStockAllocation(id, validation.data);
     await scheduleInvalidateStockAllocationCaches();
-
+    // Re-read FULL updated allocation from DB and re-sign
+    const freshAllocation = await prisma.stockAllocation.findUniqueOrThrow({
+      where: { id },
+    });
+    const sig = signRecord(
+      freshAllocation as unknown as Record<string, unknown>,
+      session.id,
+    );
+    await prisma.stockAllocation.update({
+      where: { id },
+      data: sig,
+    });
     // REQ-0221 — densified PUT (parity with GET / allocate POST)
     const result = await densifyStockAllocationWriteResponse(updated);
     return NextResponse.json(result);

@@ -7,6 +7,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/utils/auth";
 import { logger } from "@/lib/logger";
+import { signRecord } from "@/lib/security/signing";
 import {
   generateAndUploadQRCode,
   deleteQRCodeFromImageKit,
@@ -248,6 +249,15 @@ export async function POST(request: NextRequest) {
         createdAt: new Date(),
         updatedAt: null, // Set to null on creation - will be set when updated
       },
+    });
+    // Sign the newly created product using its saved DB state
+    const sig = signRecord(
+      product as unknown as Record<string, unknown>,
+      userId,
+    );
+    await prisma.product.update({
+      where: { id: product.id },
+      data: sig,
     });
 
     createAuditLog({

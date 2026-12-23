@@ -7,6 +7,7 @@ import { getSessionFromRequest } from "@/utils/auth";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/prisma/client";
 import { findAccessibleProduct } from "@/lib/products/stock-product-access";
+import { signRecord } from "@/lib/security/signing";
 import {
   createStockTransfer,
   completeStockTransfer,
@@ -98,7 +99,36 @@ export async function POST(request: NextRequest) {
       });
       throw completeError;
     }
+    // Re-read completed transfer and sign it
+    const completedTransfer = await prisma.stockTransfer.findUniqueOrThrow({
+      where: { id: transfer.id },
+    });
+    const transferSig = signRecord(
+      completedTransfer as unknown as Record<string, unknown>,
+      session.id,
+    );
+    await prisma.stockTransfer.update({
+      where: { id: transfer.id },
+      data: transferSig,
+    });
 
+    // Also re-sign the two stock allocations modified by the transfer
+    const affectedAllocations = await prisma.stockAllocation.findMany({
+      where: {
+        productId: data.productId,
+        warehouseId: { in: [data.fromWarehouseId, data.toWarehouseId] },
+      },
+    });
+    for (const alloc of affectedAllocations) {
+      const allocSig = signRecord(
+        alloc as unknown as Record<string, unknown>,
+        session.id,
+      );
+      await prisma.stockAllocation.update({
+        where: { id: alloc.id },
+        data: allocSig,
+      });
+    }
     await scheduleInvalidateStockAllocationCaches();
 
     return NextResponse.json({

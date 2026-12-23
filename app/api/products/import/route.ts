@@ -9,6 +9,7 @@ import { logger } from "@/lib/logger";
 import { prisma } from "@/prisma/client";
 import { withRateLimit, defaultRateLimits } from "@/lib/api/rate-limit";
 import { parseFile } from "@/lib/import";
+import { signRecord } from "@/lib/security/signing";
 import {
   validateRows,
   transformFunctions,
@@ -295,7 +296,8 @@ export async function POST(request: NextRequest) {
           }
 
           // Create product
-          await prisma.product.create({
+          // Create product and sign it immediately
+          const createdProduct = await prisma.product.create({
             data: {
               name: String(rowData.name),
               sku: String(rowData.sku),
@@ -307,6 +309,15 @@ export async function POST(request: NextRequest) {
               userId,
               createdBy: userId,
             },
+          });
+
+          const sig = signRecord(
+            createdProduct as unknown as Record<string, unknown>,
+            userId,
+          );
+          await prisma.product.update({
+            where: { id: createdProduct.id },
+            data: sig,
           });
 
           successCount++;

@@ -6,6 +6,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/utils/auth";
 import { logger } from "@/lib/logger";
+import { signRecord } from "@/lib/security/signing";
 import {
   createOrder,
   getOrdersByUser,
@@ -278,6 +279,18 @@ export async function POST(request: NextRequest) {
       storeOwnerUserId,
       createdByUserId: userId,
       clientId,
+    });
+    // Re-read full saved order from DB (including generated id/totals) and sign
+    const savedOrder = await prisma.order.findUniqueOrThrow({
+      where: { id: order.id },
+    });
+    const sig = signRecord(
+      savedOrder as unknown as Record<string, unknown>,
+      userId,
+    );
+    await prisma.order.update({
+      where: { id: order.id },
+      data: sig,
     });
 
     createAuditLog({

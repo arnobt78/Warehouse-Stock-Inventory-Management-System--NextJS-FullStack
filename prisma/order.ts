@@ -10,6 +10,7 @@ import type { Prisma } from "@prisma/client";
 import type { CreateOrderInput, UpdateOrderInput } from "@/types/order";
 import { invalidateCache, cacheKeys } from "@/lib/cache";
 import { decrementStockAllocations } from "@/lib/products/decrement-stock-allocations";
+import { signRecord } from "@/lib/security/signing";
 import {
   fulfillPendingOrderLines,
   releasePendingOrderLines,
@@ -26,6 +27,19 @@ import {
   syncFulfillReactivatedOrderAllocations,
 } from "@/lib/products/stock-allocation-order-sync";
 import { logger } from "@/lib/logger";
+async function resignProduct(productId: string, actorUserId: string) {
+  const freshProduct = await prisma.product.findUniqueOrThrow({
+    where: { id: productId },
+  });
+  const sig = signRecord(
+    freshProduct as unknown as Record<string, unknown>,
+    actorUserId,
+  );
+  await prisma.product.update({
+    where: { id: productId },
+    data: sig,
+  });
+}
 
 /**
  * Generate unique order number
@@ -223,7 +237,10 @@ export async function createOrder(
       warehouseId: p.warehouseId,
     })),
   );
-
+  // Re-sign every product whose reservedQuantity changed
+  for (const p of productsToReserve) {
+    await resignProduct(p.id, party.createdByUserId);
+  }
   // Invalidate product + allocation cache so UI shows updated reserved stock
   await Promise.all([
     invalidateCache(cacheKeys.products.pattern),
@@ -713,15 +730,22 @@ export async function updateOrder(
       }
       try {
         await syncRestoreConfirmedOrderAllocations(allocationItems);
+        for (const item of orderWithItems.items) {
+      await resignProduct(item.productId, userId);
+    }
       } catch (error) {
         logger.warn("Failed to restore allocation stock on order cancel", {
           orderId,
           error,
         });
       }
+    }
     } else if (wasPending) {
       try {
         await releasePendingOrderLines(allocationItems);
+        for (const item of orderWithItems.items) {
+      await resignProduct(item.productId, userId);
+    }
       } catch (error) {
         logger.warn("Failed to release reservation on order cancel", {
           orderId,
@@ -729,9 +753,12 @@ export async function updateOrder(
         });
       }
     }
-  } else if (isBecomingConfirmedOrPaid && wasPending) {
+    else if (isBecomingConfirmedOrPaid && wasPending) {
     try {
       await fulfillPendingOrderLines(allocationItems);
+      for (const item of orderWithItems.items) {
+      await resignProduct(item.productId, userId);
+    }
     } catch (error) {
       logger.warn("Failed to fulfill stock for order", {
         orderId,
@@ -760,6 +787,9 @@ export async function updateOrder(
             quantity: item.quantity,
           })),
       );
+      for (const item of orderWithItems.items) {
+    await resignProduct(item.productId, userId);
+  }
     } catch (error) {
       logger.warn("Failed to fulfill allocation stock on order reactivation", {
         orderId,
@@ -879,6 +909,18 @@ export async function cancelOrder(orderId: string, userId: string) {
         updatedAt: new Date(),
       },
     });
+    const freshInvoice = await prisma.invoice.findUniqueOrThrow({
+    where: { id: linkedInvoice.id },
+    });
+    const invSig = signRecord(
+      freshInvoice as unknown as Record<string, unknown>,
+      userId,
+    );
+    await prisma.invoice.update({
+      where: { id: linkedInvoice.id },
+      data: invSig,
+    });
+    
   }
 
   // REQ-0209 — First money (partial|paid) fulfills reserved stock + sets confirmed.
@@ -927,6 +969,9 @@ export async function cancelOrder(orderId: string, userId: string) {
         });
       }
     }
+    for (const item of orderWithItems.items) {
+    await resignProduct(item.productId, userId);
+  }
   }
 
   // Invalidate product + allocation cache

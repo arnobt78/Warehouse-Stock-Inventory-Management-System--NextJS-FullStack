@@ -14,6 +14,7 @@ import { sendInvoiceEmail } from "@/lib/email/notifications";
 import { withRateLimit, defaultRateLimits } from "@/lib/api/rate-limit";
 import { scheduleInvalidateInvoiceCaches } from "@/lib/cache";
 import type { InvoiceEmailData, BillingAddress } from "@/types";
+import { signRecord } from "@/lib/security/signing";
 
 /**
  * POST /api/invoices/reminders
@@ -87,6 +88,17 @@ export async function POST(request: NextRequest) {
           await prisma.invoice.update({
             where: { id: invoice.id },
             data: { status: "overdue", updatedAt: new Date() },
+          });
+          const freshInvoice = await prisma.invoice.findUniqueOrThrow({
+            where: { id: invoice.id },
+          });
+          const sig = signRecord(
+            freshInvoice as unknown as Record<string, unknown>,
+            session?.id ?? "system-cron",
+          );
+          await prisma.invoice.update({
+            where: { id: invoice.id },
+            data: sig,
           });
         }
 

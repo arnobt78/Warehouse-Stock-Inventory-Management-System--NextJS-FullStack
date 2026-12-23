@@ -12,6 +12,7 @@ import { createAuditLog } from "@/prisma/audit-log";
 import { withRateLimit, defaultRateLimits } from "@/lib/api/rate-limit";
 import { prisma } from "@/prisma/client";
 import { fetchOrderUserIdMap } from "@/lib/invoices/enrich-order-user-ids";
+import { signRecord } from "@/lib/security/signing";
 import {
   attachInvoiceListOrderPreview,
   fetchInvoiceListOrderPreviewMap,
@@ -260,6 +261,17 @@ export async function POST(request: NextRequest) {
 
     // Create invoice in database
     const invoice = await createInvoice(newInvoiceData, userId);
+    const savedInvoice = await prisma.invoice.findUniqueOrThrow({
+      where: { id: invoice.id },
+    });
+    const sig = signRecord(
+      savedInvoice as unknown as Record<string, unknown>,
+      userId,
+    );
+    await prisma.invoice.update({
+      where: { id: invoice.id },
+      data: sig,
+    });
 
     createAuditLog({
       userId,
